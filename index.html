@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flipkart Label Cropper</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    .dropzone-active { border-color: #16a34a; background: #f0fdf4; }
+    .sortable-ghost { opacity: 0.5; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div class="max-w-6xl mx-auto p-4 md:p-8 space-y-6">
+    <header class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <h1 class="text-3xl font-bold text-slate-900">Flipkart Label Cropper</h1>
+      <p class="text-slate-600 mt-2">Crop, clean, and sort Flipkart PDF labels (removes blank pages automatically)</p>
+      <ul class="mt-4 text-sm text-slate-700 list-disc pl-5 space-y-1">
+        <li>Upload multiple PDFs, merge, and reorder files before processing.</li>
+        <li>Remove numeric-garbage pages, crop margins, separate invoices, and sort by SKU.</li>
+        <li>Download merged PDFs or a ZIP package with labels/invoices.</li>
+      </ul>
+    </header>
+
+    <section class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <h2 class="text-xl font-semibold mb-3">Upload PDFs</h2>
+      <div id="dropzone" class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center transition">
+        <i class="fa-solid fa-file-pdf text-4xl text-emerald-600 mb-3"></i>
+        <p class="font-medium">Drag & drop Flipkart PDF files here</p>
+        <p class="text-sm text-slate-500 mt-1">or</p>
+        <label class="inline-block mt-3 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer">
+          Browse files
+          <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple class="hidden" />
+        </label>
+      </div>
+      <div id="errorBox" class="hidden mt-4 p-3 text-sm rounded-lg bg-red-50 text-red-700 border border-red-200"></div>
+      <div class="mt-4 flex gap-2">
+        <button id="resetBtn" class="px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm">Reset</button>
+      </div>
+      <div id="fileList" class="mt-4 grid md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <h2 class="text-xl font-semibold mb-4">Processing Settings</h2>
+      <div class="grid md:grid-cols-2 gap-6">
+        <div>
+          <h3 class="font-medium mb-3">Crop Margins (pt)</h3>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <label class="block">Top <input id="topMargin" type="number" value="20" class="mt-1 w-full border rounded p-2" /></label>
+            <label class="block">Bottom <input id="bottomMargin" type="number" value="20" class="mt-1 w-full border rounded p-2" /></label>
+            <label class="block">Left <input id="leftMargin" type="number" value="20" class="mt-1 w-full border rounded p-2" /></label>
+            <label class="block">Right <input id="rightMargin" type="number" value="20" class="mt-1 w-full border rounded p-2" /></label>
+          </div>
+          <p class="mt-2 text-xs text-slate-500">Crop box uses PDF coordinates from bottom-left.</p>
+        </div>
+        <div>
+          <h3 class="font-medium mb-3">Options</h3>
+          <div class="space-y-2 text-sm">
+            <label class="flex items-center gap-2"><input id="removeBlank" type="checkbox" checked /> Remove blank/noise pages <span title="Skips pages without Flipkart keywords that are mostly digits/punctuation." class="text-slate-400">ⓘ</span></label>
+            <label class="flex items-center gap-2"><input id="separateInvoices" type="checkbox" checked /> Separate invoices</label>
+            <label class="flex items-center gap-2"><input id="sortBySku" type="checkbox" checked /> Sort by SKU</label>
+          </div>
+        </div>
+      </div>
+      <button id="processBtn" class="mt-6 w-full md:w-auto px-6 py-3 rounded-lg bg-green-600 hover:bg-green-700 text-white font-semibold disabled:opacity-50">
+        <i class="fa-solid fa-gears mr-2"></i>Process Labels
+      </button>
+      <div id="progressWrap" class="hidden mt-4">
+        <div class="w-full bg-slate-200 rounded-full h-3">
+          <div id="progressBar" class="bg-emerald-600 h-3 rounded-full" style="width:0%"></div>
+        </div>
+        <p id="progressText" class="text-sm text-slate-600 mt-2">Preparing...</p>
+      </div>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <h2 class="text-xl font-semibold mb-3">Demo / How to use</h2>
+      <ol class="list-decimal pl-5 text-sm text-slate-700 space-y-1">
+        <li>Add one or more Flipkart PDFs.</li>
+        <li>Drag cards to reorder document sequence.</li>
+        <li>Choose crop/options and click Process Labels.</li>
+        <li>Review summary and download output files.</li>
+      </ol>
+      <div class="mt-3 text-xs text-slate-500">Video placeholder: Replace this block with your tutorial embed if needed.</div>
+    </section>
+
+    <section id="results" class="hidden bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <h2 class="text-xl font-semibold mb-3">Results</h2>
+      <div id="summary" class="text-sm text-slate-700 space-y-1"></div>
+      <div id="downloadButtons" class="mt-4 flex flex-wrap gap-2"></div>
+    </section>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs" type="module"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+  <script type="module">
+    import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
+
+    const { PDFDocument } = PDFLib;
+    const flipkartKeywords = [
+      'use transparent packaging', 'e-kart logistics', 'tax invoice', 'sold by', 'sku id',
+      'awb no', 'shipping address', 'product description', 'handling fee', 'order id', 'invoice no'
+    ];
+
+    const state = {
+      files: [], // {id, name, arrayBuffer, pageCount}
+      result: null,
+      sortable: null
+    };
+
+    const fileInput = document.getElementById('fileInput');
+    const dropzone = document.getElementById('dropzone');
+    const fileList = document.getElementById('fileList');
+    const processBtn = document.getElementById('processBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const errorBox = document.getElementById('errorBox');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const results = document.getElementById('results');
+    const summary = document.getElementById('summary');
+    const downloadButtons = document.getElementById('downloadButtons');
+
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+    resetBtn.addEventListener('click', resetAll);
+    processBtn.addEventListener('click', processFiles);
+
+    ['dragenter', 'dragover'].forEach(evt => dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dropzone-active');
+    }));
+    ['dragleave', 'drop'].forEach(evt => dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dropzone-active');
+    }));
+    dropzone.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files));
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.classList.remove('hidden');
+    }
+
+    function clearError() {
+      errorBox.classList.add('hidden');
+      errorBox.textContent = '';
+    }
+
+    function resetAll() {
+      state.files = [];
+      state.result = null;
+      fileList.innerHTML = '';
+      fileInput.value = '';
+      results.classList.add('hidden');
+      clearError();
+      renderFiles();
+    }
+
+    async function handleFiles(fileListLike) {
+      clearError();
+      const files = Array.from(fileListLike || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+      if (!files.length) return;
+
+      for (const file of files) {
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          state.files.push({
+            id: crypto.randomUUID(),
+            name: file.name,
+            arrayBuffer,
+            pageCount: pdf.numPages
+          });
+        } catch (err) {
+          showError(`Failed to load ${file.name}. Please upload valid PDFs only.`);
+          console.error(err);
+        }
+      }
+      renderFiles();
+    }
+
+    function renderFiles() {
+      fileList.innerHTML = '';
+      if (!state.files.length) {
+        fileList.innerHTML = '<p class="text-sm text-slate-500">No files uploaded yet.</p>';
+        return;
+      }
+
+      state.files.forEach(file => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between gap-3';
+        card.dataset.id = file.id;
+        card.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="cursor-grab text-slate-500"><i class="fa-solid fa-grip-vertical"></i></span>
+            <div class="min-w-0">
+              <p class="font-medium truncate">${file.name}</p>
+              <p class="text-xs text-slate-500">${file.pageCount} pages</p>
+            </div>
+          </div>
+          <button class="text-red-600 hover:text-red-800 text-sm" data-remove="${file.id}">Remove</button>
+        `;
+        fileList.appendChild(card);
+      });
+
+      fileList.querySelectorAll('[data-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.files = state.files.filter(f => f.id !== btn.dataset.remove);
+          renderFiles();
+        });
+      });
+
+      if (state.sortable) state.sortable.destroy();
+      state.sortable = new Sortable(fileList, {
+        animation: 150,
+        ghostClass: 'sortable-ghost',
+        onEnd() {
+          const ids = Array.from(fileList.children).map(el => el.dataset.id).filter(Boolean);
+          state.files.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        }
+      });
+    }
+
+    async function extractTextFromPage(pdf, pageNumber) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      return content.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function hasFlipkartKeywords(textLower) {
+      return flipkartKeywords.some(k => textLower.includes(k));
+    }
+
+    // Noise-page heuristic: skip pages with no Flipkart keywords and mostly numeric/punctuation content.
+    function isNumericGarbage(text) {
+      if (!text) return true;
+      const compact = text.replace(/\s+/g, '');
+      if (!compact) return true;
+      if (/^[\d\s.,|:;()\-_/]+$/.test(text) && compact.length > 10) return true;
+      const garbageChars = compact.match(/[\d.,|:;()\-_/]/g)?.length || 0;
+      return compact.length > 10 && (garbageChars / compact.length) > 0.9;
+    }
+
+    function detectSKU(text) {
+      const match = text.match(/(?:SKU\s*ID[:\s]*|\b)([A-Z0-9_]{5,50})(?:\b)/i);
+      if (!match) return null;
+      const sku = match[1].toUpperCase();
+      return sku.includes('_') || /\d/.test(sku) ? sku : null;
+    }
+
+    function updateProgress(done, total, label = 'Processing') {
+      const pct = Math.round((done / total) * 100);
+      progressBar.style.width = `${pct}%`;
+      progressText.textContent = `${label} page ${done} of ${total}`;
+    }
+
+    async function processFiles() {
+      clearError();
+      if (!state.files.length) return showError('Please upload at least one PDF file first.');
+
+      const margins = {
+        top: Number(document.getElementById('topMargin').value) || 0,
+        bottom: Number(document.getElementById('bottomMargin').value) || 0,
+        left: Number(document.getElementById('leftMargin').value) || 0,
+        right: Number(document.getElementById('rightMargin').value) || 0
+      };
+      const removeBlank = document.getElementById('removeBlank').checked;
+      const separateInvoices = document.getElementById('separateInvoices').checked;
+      const sortBySku = document.getElementById('sortBySku').checked;
+
+      processBtn.disabled = true;
+      progressWrap.classList.remove('hidden');
+      results.classList.add('hidden');
+
+      try {
+        const totalPages = state.files.reduce((sum, f) => sum + f.pageCount, 0);
+        let done = 0;
+        let removedBlank = 0;
+        const pageRecords = []; // {sourceDoc, pageIndex, type, sku}
+
+        for (const file of state.files) {
+          const jsPdf = await pdfjsLib.getDocument({ data: file.arrayBuffer }).promise;
+          const libPdf = await PDFDocument.load(file.arrayBuffer);
+
+          for (let pageNum = 1; pageNum <= file.pageCount; pageNum++) {
+            const text = await extractTextFromPage(jsPdf, pageNum);
+            const lower = text.toLowerCase();
+            const hasKeyword = hasFlipkartKeywords(lower);
+
+            if (removeBlank && !hasKeyword && isNumericGarbage(text)) {
+              removedBlank++;
+              done++;
+              updateProgress(done, totalPages, 'Cleaning');
+              continue;
+            }
+
+            const isInvoice = separateInvoices && /invoice/i.test(text) && hasKeyword;
+            const sku = sortBySku ? detectSKU(text) : null;
+
+            pageRecords.push({
+              sourceDoc: libPdf,
+              pageIndex: pageNum - 1,
+              type: isInvoice ? 'invoice' : 'label',
+              sku
+            });
+
+            done++;
+            updateProgress(done, totalPages, 'Processing');
+          }
+        }
+
+        if (sortBySku) {
+          pageRecords.sort((a, b) => {
+            if (!a.sku && !b.sku) return 0;
+            if (!a.sku) return 1;
+            if (!b.sku) return -1;
+            return a.sku.localeCompare(b.sku, undefined, { numeric: true, sensitivity: 'base' });
+          });
+        }
+
+        const labelDoc = await PDFDocument.create();
+        const invoiceDoc = await PDFDocument.create();
+        const detectedSkus = new Set();
+
+        for (const rec of pageRecords) {
+          const targetDoc = rec.type === 'invoice' ? invoiceDoc : labelDoc;
+          const [copiedPage] = await targetDoc.copyPages(rec.sourceDoc, [rec.pageIndex]);
+          const w = copiedPage.getWidth();
+          const h = copiedPage.getHeight();
+
+          const left = Math.max(0, margins.left);
+          const bottom = Math.max(0, margins.bottom);
+          const right = Math.max(left + 1, w - Math.max(0, margins.right));
+          const top = Math.max(bottom + 1, h - Math.max(0, margins.top));
+          copiedPage.setCropBox(left, bottom, right - left, top - bottom);
+
+          targetDoc.addPage(copiedPage);
+          if (rec.sku) detectedSkus.add(rec.sku);
+        }
+
+        const mergedDoc = await PDFDocument.create();
+
+        if (separateInvoices) {
+          const copiedLabels = await mergedDoc.copyPages(labelDoc, labelDoc.getPageIndices());
+          copiedLabels.forEach(p => mergedDoc.addPage(p));
+          const copiedInvoices = await mergedDoc.copyPages(invoiceDoc, invoiceDoc.getPageIndices());
+          copiedInvoices.forEach(p => mergedDoc.addPage(p));
+        } else {
+          const copiedLabels = await mergedDoc.copyPages(labelDoc, labelDoc.getPageIndices());
+          copiedLabels.forEach(p => mergedDoc.addPage(p));
+        }
+
+        const result = {
+          removedBlank,
+          kept: pageRecords.length,
+          labels: labelDoc.getPageCount(),
+          invoices: invoiceDoc.getPageCount(),
+          skus: Array.from(detectedSkus),
+          labelsBytes: await labelDoc.save(),
+          invoicesBytes: await invoiceDoc.save(),
+          mergedBytes: await mergedDoc.save(),
+          separateInvoices
+        };
+
+        state.result = result;
+        renderResults();
+      } catch (err) {
+        console.error(err);
+        showError('Processing failed. Please verify PDFs are readable and try again.');
+      } finally {
+        processBtn.disabled = false;
+        progressText.textContent = 'Done.';
+      }
+    }
+
+    function button(label, onClick, className = 'bg-emerald-600 hover:bg-emerald-700 text-white') {
+      const btn = document.createElement('button');
+      btn.className = `px-4 py-2 rounded-lg text-sm ${className}`;
+      btn.textContent = label;
+      btn.onclick = onClick;
+      return btn;
+    }
+
+    function renderResults() {
+      const r = state.result;
+      if (!r) return;
+
+      summary.innerHTML = `
+        <p><strong>Total pages kept:</strong> ${r.kept}</p>
+        <p><strong>Removed blank/noise pages:</strong> ${r.removedBlank}</p>
+        <p><strong>Label pages:</strong> ${r.labels}</p>
+        <p><strong>Invoice pages:</strong> ${r.invoices}</p>
+        <p><strong>Detected SKUs:</strong> ${r.skus.length ? r.skus.slice(0, 15).join(', ') : 'None detected'}</p>
+      `;
+
+      downloadButtons.innerHTML = '';
+      if (r.separateInvoices) {
+        downloadButtons.appendChild(button('Download Labels PDF', () => {
+          saveAs(new Blob([r.labelsBytes], { type: 'application/pdf' }), 'labels.pdf');
+        }));
+        downloadButtons.appendChild(button('Download Invoices PDF', () => {
+          saveAs(new Blob([r.invoicesBytes], { type: 'application/pdf' }), 'invoices.pdf');
+        }, 'bg-indigo-600 hover:bg-indigo-700 text-white'));
+      } else {
+        downloadButtons.appendChild(button('Download Merged PDF', () => {
+          saveAs(new Blob([r.mergedBytes], { type: 'application/pdf' }), 'merged_flipkart_labels.pdf');
+        }));
+      }
+
+      downloadButtons.appendChild(button('Download All as ZIP', async () => {
+        const zip = new JSZip();
+        if (r.separateInvoices) {
+          zip.file('labels.pdf', r.labelsBytes);
+          zip.file('invoices.pdf', r.invoicesBytes);
+        } else {
+          zip.file('merged_flipkart_labels.pdf', r.mergedBytes);
+        }
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        saveAs(zipBlob, 'flipkart_processed.zip');
+      }, 'bg-slate-700 hover:bg-slate-800 text-white'));
+
+      results.classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>
